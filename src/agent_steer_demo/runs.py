@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Literal
 
-type Status = Literal["running", "completed", "max_steps"]
+type Status = Literal["running", "completed", "max_steps", "failed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +74,11 @@ class Run:
             unread = [correction.id for correction in self._take_inbox()]
             self._close("max_steps", unread)
 
+    async def fail(self, message: str) -> None:
+        async with self._changed:
+            unread = [correction.id for correction in self._take_inbox()]
+            self._close("failed", unread, error=message)
+
     async def events_after(self, last_id: int) -> AsyncIterator[Event]:
         """Yield events with id > last_id; end once the run is closed."""
         while True:
@@ -102,9 +107,11 @@ class Run:
         taken, self._inbox = self._inbox, []
         return taken
 
-    def _close(self, status: Status, unread: list[str]) -> None:
+    def _close(self, status: Status, unread: list[str], error: str = "") -> None:
         self.status = status
         data: dict[str, object] = {"status": status}
         if unread:
             data["unread"] = unread
+        if error:
+            data["error"] = error
         self._append("run.completed", data)

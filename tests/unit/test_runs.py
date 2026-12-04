@@ -157,3 +157,19 @@ def test_events_after_wakes_reader_when_new_event_arrives() -> None:
         return await asyncio.wait_for(reader, timeout=1)
 
     assert asyncio.run(scenario()) == [Event(1, "run.started", {})]
+
+
+def test_fail_closes_run_with_error_and_unread_corrections() -> None:
+    async def scenario() -> list[Event]:
+        run = Run("r1")
+        await run.accept("m1", "não deu tempo")
+        await run.fail("RuntimeError: boom")
+        return await read_all(run, 1)
+
+    assert asyncio.run(scenario()) == [
+        Event(
+            2,
+            "run.completed",
+            {"status": "failed", "unread": ["m1"], "error": "RuntimeError: boom"},
+        ),
+    ]
