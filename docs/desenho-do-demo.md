@@ -121,9 +121,9 @@ sintético, ver Q4) da última chamada.
 - **C foi descartada:** atrasa a correção em uma chamada inteira, justamente o que o
   steer evita.
 - **Ponto fraco aceito:** a documentação não confirma que a API aceita uma mensagem do
-  usuário logo depois de um `function_call_output` (ver Fatos verificados). É preciso uma
-  chamada real para saber. Se a API recusar, o desenho cai para B, e isso fica registrado
-  no repositório e no artigo.
+  usuário logo depois de um `function_call_output`. Resolvido em 04/12: chamadas reais
+  confirmaram que a API aceita essa ordem (ver Fatos verificados), e o plano B não foi
+  necessário.
 - **Consequência para o artigo:** pular a ferramenta é desenho deste demo. Nenhuma fonte
   diz que o Codex ou o Claude Code façam assim. O comportamento documentado (Agent SDK) é
   a mensagem chegar quando as ferramentas terminam. Ver Threads em aberto.
@@ -286,10 +286,23 @@ Estes pontos não foram perguntados. Saem do plano e das respostas acima.
 
 - **Novo em relação ao plano:** `tool.skipped {call_id}`.
 - **Campos novos:**
+  - `run.started {task, window_ms, tool_ms}`: a página desenha as barras com esses tempos;
   - `user.message.injected {id, point, waited_ms}`;
-  - `run.completed {status: completed | max_steps}`.
+  - `run.completed {status: completed | max_steps | failed}`, com `error` quando o laço
+    levanta uma exceção, para os leitores do SSE não esperarem para sempre.
 - O `id` do SSE é um inteiro crescente por run. Os eventos ficam numa lista em memória,
-  e um `GET` com `Last-Event-ID` reenvia os que vieram depois desse id.
+  e um `GET` com `Last-Event-ID` reenvia os que vieram depois desse id. Um
+  `Last-Event-ID` inválido (não numérico ou negativo) recebe 422.
+
+### Página
+
+- Um único `index.html`, sem build, no branding do blog (Space Grotesk, monocromático),
+  servido em `GET /`.
+- Um listener por tipo de evento: eventos SSE com nome não chegam a `onmessage`.
+- A página fecha o `EventSource` ao receber `run.completed`; sem isso, o navegador
+  reconectaria a uma run encerrada. A especificação também permite o servidor responder
+  204 para parar a reconexão; fica como nota para a seção de limites do artigo.
+- `server.py` tem a `fake_app`, com um modelo roteirizado, para ver a página sem chave.
 
 ### Testes
 
@@ -330,11 +343,15 @@ subagente de leitura. A página de function calling veio parcialmente resumida d
   - `gpt-6-luna`: 0,10/0,50;
   - `gpt-4.1-mini`: 0,40/1,60;
   - `gpt-5-nano`: 0,05/0,40.
-- **Não documentado** (ou não encontrado no que foi lido):
-  - se um item `{role: "user"}` pode vir logo depois de um `function_call_output` no
-    mesmo `input`;
-  - o que acontece com um `function_call` sem resultado. O erro "No tool output found for
-    function call" é lembrança, não verificada.
+- **Verificado em 04/12 com chamadas reais ao `gpt-5-mini`** (a documentação não
+  cobria estes pontos):
+  - uma mensagem `role: user` logo depois de `function_call_output` no mesmo `input` é
+    aceita, tanto com resultado real quanto com resultado sintético, e o modelo muda a
+    chamada seguinte (nos dois casos, de `legacy/` para `services/`);
+  - um `function_call` sem resultado é recusado com 400, "No tool output found for
+    function call";
+  - a saída de uma chamada de ferramenta traz um item `reasoning` antes do
+    `function_call`.
 - **Codex e Claude Agent SDK** (do plano do artigo):
   - `turn/steer` do Codex acrescenta input ao turno ativo;
   - no Agent SDK, uma mensagem enviada durante as ferramentas chega ao modelo quando elas
@@ -342,9 +359,6 @@ subagente de leitura. A página de function calling veio parcialmente resumida d
 
 ## Riscos
 
-- **A API pode recusar a ordem da Q3** (mensagem do usuário logo depois de
-  `function_call_output`). Isso é confirmado na primeira chamada real. A alternativa é
-  pôr a correção dentro do `output` (Q3-B), registrando o motivo.
 - **O texto sintético da Q4 pode levar o modelo a repetir a mesma chamada,** o que
   esvaziaria a cena. Mitigação: ajustar o texto e o pedido inicial, e mostrar o que de fato
   aconteceu.

@@ -123,6 +123,7 @@ def test_runs_tool_and_completes_when_no_correction_arrives() -> None:
         *READ_LEGACY.output,
         output("c1", "TIMEOUT = 5\n"),
     ]
+    assert events[0].data == {"task": TASK, "window_ms": 2000, "tool_ms": 1000}
     assert [event.type for event in events] == [
         "run.started",
         "tool.called",

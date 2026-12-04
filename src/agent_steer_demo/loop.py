@@ -44,7 +44,14 @@ async def run_agent(
     run: Run, model: Model, tools: FileTools, task: str, settings: LoopSettings
 ) -> None:
     items: list[Item] = [{"role": "user", "content": task}]
-    await run.emit("run.started", {"task": task})
+    await run.emit(
+        "run.started",
+        {
+            "task": task,
+            "window_ms": round(settings.window * 1000),
+            "tool_ms": round(settings.tool_delay * 1000),
+        },
+    )
     for _ in range(settings.max_steps):
         reply = await model.respond(items)
         items.extend(reply.output)

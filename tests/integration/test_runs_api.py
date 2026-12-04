@@ -194,3 +194,12 @@ def test_failing_model_closes_run_with_error(gate: Gate) -> None:
         "run.completed",
         {"status": "failed", "error": "RuntimeError: boom"},
     )
+
+
+def test_root_serves_the_page(gate: Gate) -> None:
+    with make_client(ScriptedModel([]), gate) as client:
+        response = client.get("/")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "new EventSource(" in response.text
