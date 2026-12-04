@@ -1,0 +1,110 @@
+"""State of one run: event log, correction inbox and the lock that guards both."""
+
+import asyncio
+import time
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
+from functools import partial
+from typing import Literal
+
+type Status = Literal["running", "completed", "max_steps"]
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    id: int
+    type: str
+    data: dict[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class Correction:
+    id: str
+    text: str
+    accepted_at: float
+
+
+class Run:
+    """One agent run. Status, inbox and events change only under `_changed`."""
+
+    def __init__(
+        self, run_id: str, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.id = run_id
+        self.clock = clock
+        self.status: Status = "running"
+        self._events: list[Event] = []
+        self._inbox: list[Correction] = []
+        self._accepted: set[str] = set()
+        # The run's lock, and the signal that wakes SSE readers on a new event.
+        self._changed = asyncio.Condition()
+
+    async def emit(self, event_type: str, data: dict[str, object]) -> Event:
+        async with self._changed:
+            return self._append(event_type, data)
+
+    async def accept(self, message_id: str, text: str) -> bool:
+        """Queue a correction. False means the run is over (HTTP 409)."""
+        async with self._changed:
+            if message_id in self._accepted:
+                return True
+            if self.status != "running":
+                return False
+            self._accepted.add(message_id)
+            self._inbox.append(Correction(message_id, text, self.clock()))
+            self._append("user.message.accepted", {"id": message_id})
+            return True
+
+    async def drain(self) -> list[Correction]:
+        """Take every pending correction, in arrival order."""
+        async with self._changed:
+            return self._take_inbox()
+
+    async def finish(self) -> list[Correction]:
+        """End of turn: pending corrections keep the run going; none closes it."""
+        async with self._changed:
+            pending = self._take_inbox()
+            if pending:
+                return pending
+            self._close("completed", unread=[])
+            return []
+
+    async def stop_at_max_steps(self) -> None:
+        async with self._changed:
+            unread = [correction.id for correction in self._take_inbox()]
+            self._close("max_steps", unread)
+
+    async def events_after(self, last_id: int) -> AsyncIterator[Event]:
+        """Yield events with id > last_id; end once the run is closed."""
+        while True:
+            async with self._changed:
+                await self._changed.wait_for(partial(self._has_news, last_id))
+                batch = self._events[last_id:]
+                closed = self.status != "running"
+            for event in batch:
+                yield event
+            if closed:
+                return
+            last_id += len(batch)
+
+    def _has_news(self, last_id: int) -> bool:
+        if len(self._events) > last_id:
+            return True
+        return self.status != "running"
+
+    def _append(self, event_type: str, data: dict[str, object]) -> Event:
+        event = Event(len(self._events) + 1, event_type, data)
+        self._events.append(event)
+        self._changed.notify_all()
+        return event
+
+    def _take_inbox(self) -> list[Correction]:
+        taken, self._inbox = self._inbox, []
+        return taken
+
+    def _close(self, status: Status, unread: list[str]) -> None:
+        self.status = status
+        data: dict[str, object] = {"status": status}
+        if unread:
+            data["unread"] = unread
+        self._append("run.completed", data)

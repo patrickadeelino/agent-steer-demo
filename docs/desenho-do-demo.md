@@ -267,9 +267,11 @@ Estes pontos não foram perguntados. Saem do plano e das respostas acima.
 - `POST /runs/{id}/messages` toma o mesmo lock:
   - run ativa: guarda a correção, emite `user.message.accepted` e devolve 202;
   - run encerrada: devolve 409.
-- **Idempotência (a confirmar):** um `id` de correção já aceito devolve 202 de novo, sem
-  duplicar, mesmo que a run já tenha encerrado. Um `id` novo numa run encerrada recebe
-  409.
+- **Idempotência (confirmada pelo Patrick em 04/12):** um `id` de correção já aceito
+  devolve 202 de novo, sem duplicar, mesmo que a run já tenha encerrado. Um `id` novo
+  numa run encerrada recebe 409. Motivo: a correção que chega no fim do turno pode ser
+  aceita e usada, e a 202 se perder; um 409 no reenvio diria ao cliente que ela foi
+  recusada.
 
 ### Eventos
 
@@ -355,13 +357,10 @@ artigo precisar mostrar o interrupt rodando, e então entra como cancelamento re
 
 ## Threads em aberto
 
-- **Avisar a sessão do artigo (Q3):**
-  - a seção 2 do plano define steer como a correção que entra "entre a ferramenta e a
-    próxima chamada ao modelo, junto com o resultado";
-  - o demo acrescenta um segundo ponto, antes da execução, que pula a ferramenta;
-  - o artigo precisa apresentar isso como escolha do demo, sem fonte que diga que o Codex
-    ou o Claude Code façam assim;
-  - a lista de eventos do plano ganha `tool.skipped` e os campos `point`, `waited_ms` e
-    `status`.
-- **Idempotência depois do fim da run** (ver Decorrências): proposta minha, não
-  perguntada.
+Nenhuma. O plano do artigo foi ajustado em 04/12 para incluir:
+
+- a variante antes da ferramenta, como escolha do demo;
+- os eventos novos;
+- a lacuna da documentação da OpenAI.
+
+A idempotência depois do fim da run foi confirmada (ver Decorrências).
