@@ -1,0 +1,47 @@
+[project]
+name = "agent-steer-demo"
+version = "0.1.0"
+description = "SSE + POST demo: corrections sent by POST steer a running agent loop."
+readme = "README.md"
+authors = [
+    { name = "Patrick Adelino" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.165.1",
+    "openai>=3.63.0",
+    "uvicorn>=0.55.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.3,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+extend-select = ["C901", "E402", "I", "PLC0415", "B", "UP", "SLOT"]
+# SIM103 (needless-bool) is on by default. We prefer `if cond: return x` followed
+# by `return y`, one question per line (docs/playbooks/python-code.md).
+ignore = ["SIM103"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 6
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config", "-ra"]
+xfail_strict = true
+
+[tool.mypy]
+python_version = "3.14"
+files = ["src", "tests"]
+strict = true
