@@ -1,11 +1,14 @@
-"""App factories for uvicorn. `fake_app` needs no API key; the OpenAI one comes next."""
+"""App factories for uvicorn: `fake_app` needs no API key, `openai_app` uses the model."""
 
 import json
+import os
 
 from fastapi import FastAPI
+from openai import AsyncOpenAI
 
 from agent_steer_demo.app import create_app
 from agent_steer_demo.loop import Item, LoopSettings, ModelReply, ToolCall
+from agent_steer_demo.openai_model import OpenAIModel
 from agent_steer_demo.tools import DEMO_REPO_DIR, FileTools
 
 SCRIPT = ["legacy/http_client.py", "services/http.py"]
@@ -37,3 +40,12 @@ def _read(call_id: str, path: str) -> ModelReply:
 def fake_app() -> FastAPI:
     tools = FileTools.from_directory(DEMO_REPO_DIR)
     return create_app(ScriptedModel(), tools, LoopSettings())
+
+
+def openai_app() -> FastAPI:
+    model = OpenAIModel(
+        AsyncOpenAI(),  # reads OPENAI_API_KEY from the environment
+        os.environ.get("OPENAI_MODEL", "gpt-5-mini"),
+        max_output_tokens=2000,
+    )
+    return create_app(model, FileTools.from_directory(DEMO_REPO_DIR), LoopSettings())
