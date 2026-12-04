@@ -5,10 +5,11 @@ mostra o padrão SSE + POST com um agente real (OpenAI `gpt-5-mini`, Responses A
 laço escrito à mão. O agente investiga um repositório fictício em memória atrás de uma
 configuração de timeout. Depois que o modelo pede uma ferramenta, o laço espera ~2 s antes
 de executá-la (a janela de decisão). Uma correção enviada por `POST /runs/{id}/messages`
-entra em um de dois pontos de injeção:
+entra em um de três pontos de injeção:
 
 - antes da ferramenta: o laço pula a execução e o modelo decide de novo;
-- depois da ferramenta: a correção vai junto com o resultado.
+- depois da ferramenta: a correção vai junto com o resultado;
+- no fim do turno: a run não termina, e o modelo recebe a correção (`end_of_turn`).
 
 Cada evento desce pelo SSE com `id`, e `user.message.injected` traz o tempo de espera
 medido. Interrupt, fila para depois do turno, persistência, várias réplicas e WebSocket
@@ -26,12 +27,15 @@ ficam fora da v1. O diagrama de sequência está em
 - **steer**: entrada da correção no turno em andamento, sem esperar o fim do turno.
   *Evitar:* interrupção, fila.
 - **ponto de injeção**: lugar do laço em que as correções pendentes são drenadas, sob o
-  lock da run, e anexadas ao input da próxima chamada ao modelo. São dois: `before_tool` e
-  `after_tool`.
+  lock da run, e anexadas ao input da próxima chamada ao modelo. São três:
+  `before_tool`, `after_tool` e `end_of_turn`.
   *Evitar:* hook, callback.
 - **janela de decisão**: espera forçada (~2 s, configurável) entre o modelo pedir uma
   ferramenta e o laço executá-la. Uma correção que chega nela faz o laço pular a execução.
   *Evitar:* sleep, delay da ferramenta.
+- **tempo da ferramenta**: espera (~1 s, configurável) antes de executar a ferramenta.
+  Uma correção que chega nela entra depois do resultado real (`after_tool`).
+  *Evitar:* janela de decisão.
 - **chamada pulada**: `function_call` que o laço não executou porque havia correção
   pendente antes da execução.
   *Evitar:* chamada cancelada, interrupt.
@@ -154,7 +158,10 @@ execução", e depois da mensagem do usuário.
   correções que chegaram durante a execução entram depois do `function_call_output` real,
   como mensagens do usuário.
 - Os dois pontos usam o mesmo lock e a mesma função de dreno.
-- A ferramenta em si é rápida; os ~2 s ficam na janela de decisão.
+- A janela de decisão tem ~2 s e o tempo da ferramenta, ~1 s, os dois configuráveis.
+  Sem o tempo da ferramenta, o `after_tool` nunca apareceria ao vivo: a ferramenta roda
+  sem `await` entre os dois drenos, e num event loop só nenhum POST entra nesse
+  intervalo. O ponto só seria exercitado nos testes. (Decidido na implementação, 04/12.)
 
 | Opção | Clareza para o leitor | Correção técnica | Risco | Custo por execução |
 |---|---|---|---|---|
@@ -228,7 +235,7 @@ Não usa `previous_response_id`. O parâmetro `store` fica no padrão (`true`).
 - **Q7. Medição:** `user.message.injected` traz:
   - `waited_ms`, de `accepted` até `injected`, medido com o relógio monotônico do
     servidor;
-  - `point`, que vale `before_tool` ou `after_tool`.
+  - `point`, que vale `before_tool`, `after_tool` ou `end_of_turn`.
 
   Os dois aparecem no SSE e na tela. Não há estatística nem script de N runs.
 - **Q9. Nome do repositório:** `agent-steer-demo`, o mesmo da pasta.
@@ -252,11 +259,13 @@ Estes pontos não foram perguntados. Saem do plano e das respostas acima.
    - anexa cada correção como mensagem do usuário e emite `user.message.injected`
      (`point: before_tool`);
    - volta ao passo 1.
-7. Senão, executa a ferramenta, emite `tool.result` e anexa o `function_call_output` real.
+7. Senão, espera o tempo da ferramenta, executa a ferramenta, emite `tool.result` e
+   anexa o `function_call_output` real.
 8. **Ponto `after_tool`.** Drena o inbox sob o lock e anexa as correções, emitindo
    `user.message.injected` (`point: after_tool`). Volta ao passo 1.
 9. **Fim do turno.** Emite `model.message` e, sob o lock:
-   - se houver correção, anexa, emite `user.message.injected` e volta ao passo 1;
+   - se houver correção, anexa, emite `user.message.injected` (`point: end_of_turn`) e
+     volta ao passo 1;
    - se não houver, marca a run como encerrada e emite `run.completed`.
 10. Cada chamada ao modelo conta para o limite de 12.
 
@@ -341,9 +350,9 @@ subagente de leitura. A página de function calling veio parcialmente resumida d
   aconteceu.
 - **O repositório fictício pode ser óbvio demais** e o modelo terminar em um passo, sem
   janela para a correção. Mitigação: uns oito arquivos e dois candidatos plausíveis.
-- **A janela de decisão soma ~2 s por chamada de ferramenta,** então uma run de 6
-  ferramentas leva uns 12 s a mais. É proposital para o demo, mas o artigo deve dizer que
-  é artificial.
+- **A janela de decisão e o tempo da ferramenta somam ~3 s por chamada de ferramenta,**
+  então uma run de 6 ferramentas leva uns 18 s a mais. É proposital para o demo, mas o
+  artigo deve dizer que é artificial.
 - **Com `store` no padrão,** as respostas ficam 30 dias na OpenAI. Os dados são fictícios,
   mas o README deve dizer isso.
 - **O lock vale para um processo só.** Com várias réplicas, o inbox precisa ser
