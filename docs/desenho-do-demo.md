@@ -304,6 +304,13 @@ Estes pontos não foram perguntados. Saem do plano e das respostas acima.
 - O `id` do SSE é um inteiro crescente por run. Os eventos ficam numa lista em memória,
   e um `GET` com `Last-Event-ID` reenvia os que vieram depois desse id. Um
   `Last-Event-ID` inválido (não numérico ou negativo) recebe 422.
+- Cada fluxo começa com `retry: 1000` (o campo `retry` da especificação): o navegador
+  espera 1 s antes de reconectar, em vez de um tempo escolhido por ele.
+- **Só para demonstração:** `POST /runs/{id}/drop-streams` (204) encerra os fluxos SSE
+  abertos da run sem encerrar a run. O `EventSource` reconecta sozinho com
+  `Last-Event-ID`, e o servidor reenvia só o que veio depois. Conferido em 04/12 com o
+  modelo real: queda depois do evento 2, reconexão com `Last-Event-ID: 2`, eventos 3 a
+  13 recebidos sem buraco nem repetição.
 
 ### Página
 

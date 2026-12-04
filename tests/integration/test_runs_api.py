@@ -69,7 +69,7 @@ def read_events(
             for line in block.splitlines()
             if not line.startswith(":")
         )
-        if fields:
+        if "event" in fields:  # skip the block that only carries `retry`
             events.append(
                 (int(fields["id"]), fields["event"], json.loads(fields["data"]))
             )
@@ -154,7 +154,11 @@ def test_invalid_last_event_id_is_422(gate: Gate, last_event_id: str) -> None:
 
 @pytest.mark.parametrize(
     ("method", "path"),
-    [("GET", "/runs/missing/events"), ("POST", "/runs/missing/messages")],
+    [
+        ("GET", "/runs/missing/events"),
+        ("POST", "/runs/missing/messages"),
+        ("POST", "/runs/missing/drop-streams"),
+    ],
 )
 def test_unknown_run_is_404(gate: Gate, method: str, path: str) -> None:
     with make_client(ScriptedModel([]), gate) as client:
@@ -203,3 +207,28 @@ def test_root_serves_the_page(gate: Gate) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert "new EventSource(" in response.text
+
+
+def test_stream_starts_with_retry_field(gate: Gate) -> None:
+    gate.opened.set()
+    with make_client(ScriptedModel([DONE]), gate) as client:
+        run_id = client.post("/runs", json={"task": "find the timeout"}).json()[
+            "run_id"
+        ]
+        with client.stream("GET", f"/runs/{run_id}/events") as response:
+            body = "".join(response.iter_text())
+
+    assert body.startswith("retry: 1000\n\n")
+
+
+def test_drop_streams_is_204_and_the_run_still_completes(gate: Gate) -> None:
+    with make_client(ScriptedModel([READ_LEGACY, DONE]), gate) as client:
+        run_id = client.post("/runs", json={"task": "find the timeout"}).json()[
+            "run_id"
+        ]
+        dropped = client.post(f"/runs/{run_id}/drop-streams")
+        gate.opened.set()
+        events = read_events(client, run_id)
+
+    assert dropped.status_code == 204
+    assert events[-1][1:] == ("run.completed", {"status": "completed"})

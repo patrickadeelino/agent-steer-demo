@@ -49,6 +49,7 @@ def find_run(run_id: str, runs: Annotated[RunRegistry, Depends(registry)]) -> Ru
 
 
 INDEX_HTML = Path(__file__).with_name("index.html")
+RECONNECT_MS = 1000  # sent as the SSE `retry` field: wait before reconnecting
 
 router = APIRouter()
 
@@ -70,6 +71,7 @@ async def stream_events(
     run: Annotated[Run, Depends(find_run)],
     last_event_id: Annotated[int, Header(ge=0)] = 0,
 ) -> AsyncIterator[ServerSentEvent]:
+    yield ServerSentEvent(retry=RECONNECT_MS)
     async for event in run.events_after(last_event_id):
         yield ServerSentEvent(id=str(event.id), event=event.type, data=event.data)
 
@@ -81,6 +83,13 @@ async def post_message(
     if not await run.accept(body.id, body.text):
         raise HTTPException(status_code=409, detail="run is over")
     return Response(status_code=202)
+
+
+@router.post("/runs/{run_id}/drop-streams", status_code=204)
+async def drop_streams(run: Annotated[Run, Depends(find_run)]) -> Response:
+    """Demo only: drop the SSE connections so the browser resumes with Last-Event-ID."""
+    await run.drop_streams()
+    return Response(status_code=204)
 
 
 def create_app(model: Model, tools: FileTools, settings: LoopSettings) -> FastAPI:

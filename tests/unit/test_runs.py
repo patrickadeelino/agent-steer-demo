@@ -173,3 +173,30 @@ def test_fail_closes_run_with_error_and_unread_corrections() -> None:
             {"status": "failed", "unread": ["m1"], "error": "RuntimeError: boom"},
         ),
     ]
+
+
+def test_drop_streams_ends_open_reader_and_keeps_run_running() -> None:
+    async def scenario() -> tuple[list[Event], str]:
+        run = Run("r1")
+        await run.emit("run.started", {})
+        reader = asyncio.create_task(read_all(run, 0))
+        await asyncio.sleep(0)
+        await run.drop_streams()
+        return await asyncio.wait_for(reader, timeout=1), run.status
+
+    assert asyncio.run(scenario()) == ([Event(1, "run.started", {})], "running")
+
+
+def test_new_reader_after_drop_resumes_from_last_seen_id() -> None:
+    async def scenario() -> list[Event]:
+        run = Run("r1")
+        await run.emit("run.started", {})
+        await run.drop_streams()
+        await run.emit("tool.called", {"name": "list_files"})
+        await run.finish()
+        return await read_all(run, 1)
+
+    assert [event.type for event in asyncio.run(scenario())] == [
+        "tool.called",
+        "run.completed",
+    ]

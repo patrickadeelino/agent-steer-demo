@@ -36,6 +36,7 @@ class Run:
         self._events: list[Event] = []
         self._inbox: list[Correction] = []
         self._accepted: set[str] = set()
+        self._epoch = 0  # bumped by drop_streams; a reader ends when it changes
         # The run's lock, and the signal that wakes SSE readers on a new event.
         self._changed = asyncio.Condition()
 
@@ -79,21 +80,30 @@ class Run:
             unread = [correction.id for correction in self._take_inbox()]
             self._close("failed", unread, error=message)
 
+    async def drop_streams(self) -> None:
+        """Demo only: end every open SSE stream; the run goes on."""
+        async with self._changed:
+            self._epoch += 1
+            self._changed.notify_all()
+
     async def events_after(self, last_id: int) -> AsyncIterator[Event]:
-        """Yield events with id > last_id; end once the run is closed."""
+        """Yield events with id > last_id; end when the run closes or streams drop."""
+        epoch = self._epoch
         while True:
             async with self._changed:
-                await self._changed.wait_for(partial(self._has_news, last_id))
+                await self._changed.wait_for(partial(self._has_news, last_id, epoch))
                 batch = self._events[last_id:]
-                closed = self.status != "running"
+                ended = self.status != "running" or self._epoch != epoch
             for event in batch:
                 yield event
-            if closed:
+            if ended:
                 return
             last_id += len(batch)
 
-    def _has_news(self, last_id: int) -> bool:
+    def _has_news(self, last_id: int, epoch: int) -> bool:
         if len(self._events) > last_id:
+            return True
+        if self._epoch != epoch:
             return True
         return self.status != "running"
 
