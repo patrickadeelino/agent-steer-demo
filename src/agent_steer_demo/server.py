@@ -11,8 +11,9 @@ from agent_steer_demo.loop import Item, LoopSettings, ModelReply, ToolCall
 from agent_steer_demo.openai_model import OpenAIModel
 from agent_steer_demo.tools import DEMO_REPO_DIR, FileTools
 
-SCRIPT = ["legacy/http_client.py", "services/http.py"]
-ANSWER = "DEFAULT_TIMEOUT in services/http.py: change 10 to 30."
+# The order the real model follows: services/ first, legacy/ only when told.
+SCRIPT = ["services/http.py", "legacy/http_client.py"]
+ANSWER = "TIMEOUT = 5 in legacy/http_client.py: change 5 to 30."
 
 
 class ScriptedModel:

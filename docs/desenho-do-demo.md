@@ -77,10 +77,21 @@ Fonte: `plan.md` do artigo, seções "Demo" e "Estrutura".
 O agente recebe o pedido "onde o timeout HTTP é configurado? proponha mudar para 30 s" e
 usa duas ferramentas, `list_files(dir)` e `read_file(path)`. O repositório tem uns oito
 arquivos e dois lugares plausíveis para o timeout, `legacy/` e `services/`. A correção
-típica é "ignore `legacy/`, olhe só `services/`", e a troca de rota aparece no argumento
-`path` do próximo `tool.called`. Tudo fica em memória, sem disco e sem rede, para o
-repositório público ser seguro de rodar. Com a Q5, os 2 s deixam de ser o tempo da
-ferramenta e passam para a janela de decisão (ver Q3).
+típica é "o timeout que nos afeta é o dos jobs noturnos: olhe `legacy/`", e a troca de
+rota aparece no argumento do próximo `tool.called`. Tudo fica em memória, sem disco e
+sem rede, para o repositório público ser seguro de rodar. Com a Q5, os 2 s deixam de ser
+o tempo da ferramenta e passam para a janela de decisão (ver Q3).
+
+**Validado em 04/12 com 11 runs reais do `gpt-5-mini`:**
+
+- Sem correção (6 runs), o modelo foi sempre para `services/` e nunca abriu `legacy/`.
+  Por isso a correção típica mudou de "ignore `legacy/`" para a inversa: o usuário traz
+  um contexto que o agente não tem.
+- Com a correção para `legacy/` (5 runs), a rota mudou em todas, nos três pontos:
+  - `before_tool` em 3 runs, com `waited_ms` de ~1.500 a 1.778;
+  - `after_tool` em 2 runs, com ~500;
+  - `end_of_turn` em 1 run, com 3.365, e a run continuou depois da primeira resposta.
+- Nas runs com ferramenta pulada, o modelo não repetiu a chamada: seguiu a correção.
 
 | Opção | Clareza para o leitor | Correção técnica | Risco | Custo por execução |
 |---|---|---|---|---|
@@ -359,11 +370,10 @@ subagente de leitura. A página de function calling veio parcialmente resumida d
 
 ## Riscos
 
-- **O texto sintético da Q4 pode levar o modelo a repetir a mesma chamada,** o que
-  esvaziaria a cena. Mitigação: ajustar o texto e o pedido inicial, e mostrar o que de fato
-  aconteceu.
-- **O repositório fictício pode ser óbvio demais** e o modelo terminar em um passo, sem
-  janela para a correção. Mitigação: uns oito arquivos e dois candidatos plausíveis.
+- **O comportamento do modelo pode mudar com outra versão.** A cena depende de o modelo ir
+  primeiro para `services/` e seguir a correção para `legacy/`, como nas 11 runs de 04/12
+  (ver Q2). Os dois riscos anteriores, o texto sintético levar o modelo a repetir a
+  chamada e o repositório ser óbvio demais, não se confirmaram nessas runs.
 - **A janela de decisão e o tempo da ferramenta somam ~3 s por chamada de ferramenta,**
   então uma run de 6 ferramentas leva uns 18 s a mais. É proposital para o demo, mas o
   artigo deve dizer que é artificial.
