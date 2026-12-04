@@ -231,7 +231,7 @@ const commandItems = new Map();
 let runId = null;
 let source = null;
 let lastMessage = null;
-let commandsSent = 0;
+const JSON_HEADERS = { "Content-Type": "application/json" };
 let durations = { window_ms: 2000, tool_ms: 1000 };  // replaced by run.started
 let stream = { opened: false, lastId: 0, received: 0, reconnects: 0 };
 
@@ -250,7 +250,15 @@ function connect(id) {
     setPill("live", "connected");
   };
   source.onerror = () => {
-    if (source.readyState !== EventSource.CLOSED) setPill("lost", "connection lost · reconnecting");
+    if (source.readyState !== EventSource.CLOSED) {
+      setPill("lost", "connection lost · reconnecting");
+      return;
+    }
+    if (stream.received === 0) {  // non-200 on the first request: the run is gone
+      finish("not found");
+      setPill("lost", "run not found: runs live in the server's memory");
+      history.replaceState(null, "", location.pathname);
+    }
   };
 }
 
@@ -333,6 +341,7 @@ function render(event) {
   const d = event.data;
   if (event.type === "run.started") {
     row(event.id, "run", "run", "Run started", d.task);
+    $("task").value = d.task;
     $("settings").textContent = `decision window ${d.window_ms / 1000} s · tool ${d.tool_ms / 1000} s`;
   } else if (event.type === "tool.called") {
     const r = row(event.id, "tool", "tool", `${d.name}(${d.arguments})`, "requested by the model");
@@ -360,7 +369,9 @@ function render(event) {
     r.body.append(pre);
     r.body.querySelector(".meta").textContent = `executed · result #${event.id}`;
   } else if (event.type === "user.message.accepted") {
-    updateCommand(d.id, "accepted · waiting in the inbox");
+    const entry = commandFor(d.id, d.text);
+    if (entry.code === null) setStatus(entry, 202);
+    setState(entry, "accepted · waiting in the inbox");
   } else if (event.type === "user.message.injected") {
     const text = commandItems.get(d.id)?.text ?? d.id;
     const r = row(event.id, "user", "you", `“${text}”`,
@@ -395,45 +406,63 @@ function finish(status) {
 
 // ---- Commands (POST) ----
 
-function addCommand(message, status) {
-  commandsSent += 1;
-  $("count-up").textContent = commandsSent;
+function createCommand(id, text, suffix) {
   const list = $("commands");
   list.querySelector(".empty")?.remove();
-  const existing = commandItems.get(message.id);
   const item = document.createElement("li");
   item.className = "command";
   const top = document.createElement("div");
   top.className = "top";
   const idEl = document.createElement("span");
-  idEl.textContent = `id ${message.id.slice(0, 8)}${existing ? " · resent" : ""}`;
+  idEl.textContent = `id ${id.slice(0, 8)}${suffix}`;
   const statusEl = document.createElement("span");
-  statusEl.className = status === 409 ? "status conflict" : "status";
-  statusEl.textContent = { 202: "202 Accepted", 409: "409 Conflict" }[status] ?? String(status);
+  statusEl.className = "status";
   top.append(idEl, statusEl);
-  const text = document.createElement("p");
-  text.textContent = message.text;
+  const textEl = document.createElement("p");
+  textEl.textContent = text;
   const state = document.createElement("div");
   state.className = "state";
-  state.textContent = status !== 202 ? "the run is over"
-    : existing ? "same id: not queued twice" : "accepted · waiting in the inbox";
-  item.append(top, text, state);
+  item.append(top, textEl, state);
   list.prepend(item);
-  if (!existing && status === 202) commandItems.set(message.id, { text: message.text, item });
+  $("count-up").textContent = list.querySelectorAll(".command").length;
+  return { item, text, code: null, statusEl, state };
+}
+
+function commandFor(id, text) {  // one card per correction id, from the POST or the stream
+  let entry = commandItems.get(id);
+  if (!entry) {
+    entry = createCommand(id, text, "");
+    commandItems.set(id, entry);
+  }
+  return entry;
+}
+
+function setStatus(entry, code) {
+  const label = { 202: "202 Accepted", 409: "409 Conflict" }[code];
+  entry.statusEl.textContent = label ?? String(code);
+  entry.statusEl.className = code === 409 ? "status conflict" : "status";
+  if (typeof code === "number") entry.code = code;
+}
+
+function setState(entry, text) {
+  entry.state.textContent = text;
 }
 
 function updateCommand(id, text) {
   const entry = commandItems.get(id);
-  if (entry) entry.item.querySelector(".state").textContent = text;
+  if (entry) setState(entry, text);
 }
 
-async function send(message) {
+async function send(message, resent) {
+  const entry = resent ? createCommand(message.id, message.text, " · resent")
+                       : commandFor(message.id, message.text);
+  setStatus(entry, "sending…");
   const response = await fetch(`/runs/${runId}/messages`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(message),
+    method: "POST", headers: JSON_HEADERS, body: JSON.stringify(message),
   });
-  addCommand(message, response.status);
+  setStatus(entry, response.status);
+  if (resent && response.status === 202) setState(entry, "same id: not queued twice");
+  if (response.status === 409) setState(entry, "the run is over");
 }
 
 // ---- Run ----
@@ -447,31 +476,32 @@ function resetView() {
   toolRows.clear();
   commandItems.clear();
   lastMessage = null;
-  commandsSent = 0;
   for (const id of ["count-up", "count-down", "reconnects"]) $(id).textContent = "0";
   $("last-id").textContent = "–";
   $("resend").disabled = true;
 }
 
-async function start() {
+function openRun(id) {  // used by Start run and by a reload with ?run=
   source?.close();
   resetView();
+  runId = id;
+  stream = { opened: false, lastId: 0, received: 0, reconnects: 0 };
+  $("run-title").textContent = `Run ${id.slice(0, 8)}`;
+  for (const control of ["correction", "send", "drop"]) $(control).disabled = false;
+  connect(id);
+}
+
+async function start() {
   const response = await fetch("/runs", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ task: $("task").value }),
+    method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ task: $("task").value }),
   });
   if (!response.ok) {
     setPill("lost", `POST /runs → ${response.status}`);
     return;
   }
-  runId = (await response.json()).run_id;
-  stream = { opened: false, lastId: 0, received: 0, reconnects: 0 };
-  $("run-title").textContent = `Run ${runId.slice(0, 8)}`;
-  $("correction").disabled = false;
-  $("send").disabled = false;
-  $("drop").disabled = false;
-  connect(runId);
+  const id = (await response.json()).run_id;
+  history.replaceState(null, "", `?run=${id}`);  // a reload reopens this run
+  openRun(id);
 }
 
 $("start").onclick = start;
@@ -481,14 +511,18 @@ $("send").onclick = () => {
   lastMessage = { id: crypto.randomUUID(), text };  // the client owns the id
   $("correction").value = "";
   $("resend").disabled = false;
-  send(lastMessage);
+  send(lastMessage, false);
 };
 $("correction").onkeydown = (event) => { if (event.key === "Enter") $("send").click(); };
-$("resend").onclick = () => { if (lastMessage) send(lastMessage); };
+$("resend").onclick = () => { if (lastMessage) send(lastMessage, true); };
 // Demo only: the server ends the stream; EventSource reconnects with Last-Event-ID.
 $("drop").onclick = async () => {
   await fetch(`/runs/${runId}/drop-streams`, { method: "POST" });
 };
+
+// A reload keeps the run: the stream replays every event from the start.
+const savedRun = new URLSearchParams(location.search).get("run");
+if (savedRun) openRun(savedRun);
 </script>
 </body>
 </html>

@@ -53,7 +53,7 @@ class Run:
                 return False
             self._accepted.add(message_id)
             self._inbox.append(Correction(message_id, text, self.clock()))
-            self._append("user.message.accepted", {"id": message_id})
+            self._append("user.message.accepted", {"id": message_id, "text": text})
             return True
 
     async def drain(self) -> list[Correction]:

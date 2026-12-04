@@ -321,6 +321,13 @@ Estes pontos não foram perguntados. Saem do plano e das respostas acima.
   reconectaria a uma run encerrada. A especificação também permite o servidor responder
   204 para parar a reconexão; fica como nota para a seção de limites do artigo.
 - `server.py` tem a `fake_app`, com um modelo roteirizado, para ver a página sem chave.
+- O `run_id` vai para a URL (`/?run=<id>`). Um reload reabre a run com um `EventSource`
+  novo, que não manda `Last-Event-ID`: o servidor reenvia todos os eventos desde o
+  primeiro, e a página se refaz a partir deles. Os eventos vivem na memória do processo;
+  se o servidor reiniciar, a página mostra "run not found".
+- `user.message.accepted` traz `{id, text}`, para a página refazer os cartões de
+  correção depois de um reload (e mostrar, numa segunda aba, a correção mandada pela
+  primeira).
 
 ### Testes
 

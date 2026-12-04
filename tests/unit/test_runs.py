@@ -41,7 +41,7 @@ def test_accept_queues_correction_and_emits_accepted_when_running() -> None:
     assert asyncio.run(scenario()) == (
         True,
         [Correction("m1", "olhe só services/", 5.0)],
-        [Event(1, "user.message.accepted", {"id": "m1"})],
+        [Event(1, "user.message.accepted", {"id": "m1", "text": "olhe só services/"})],
     )
 
 
