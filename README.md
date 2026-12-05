@@ -26,11 +26,6 @@ With the real model (reads `OPENAI_API_KEY` and `OPENAI_MODEL` from `.env`):
 
     uv run --env-file .env uvicorn --factory agent_steer_demo.server:openai_app
 
-Without an API key, with a scripted model that reads two files and answers (it
-ignores what a correction says, but the loop still skips the tool):
-
-    uv run uvicorn --factory agent_steer_demo.server:fake_app
-
 Then open http://127.0.0.1:8000.
 
 ## Checks
