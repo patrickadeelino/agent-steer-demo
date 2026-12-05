@@ -3,8 +3,11 @@
 A demo of how to talk to an agent while it works: events stream down over SSE,
 corrections go up over POST and enter the turn in progress. No WebSocket.
 
-Work in progress. The design is in [docs/desenho-do-demo.md](docs/desenho-do-demo.md)
-(Portuguese).
+![Animated diagram of the demo: the task and a correction go up over POST, the
+events come down over SSE, and the correction enters the agent loop before the
+tool runs, so the tool is skipped.](docs/where-a-correction-enters.gif)
+
+Work in progress.
 
 ## Setup
 

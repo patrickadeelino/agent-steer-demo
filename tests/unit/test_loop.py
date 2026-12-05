@@ -14,7 +14,10 @@ from agent_steer_demo.tools import FileTools
 
 TASK = "Where is the HTTP timeout configured?"
 TOOLS = FileTools(
-    {"legacy/client.py": "TIMEOUT = 5\n", "services/http.py": "DEFAULT_TIMEOUT = 10\n"}
+    {
+        "legacy/http_client.py": "TIMEOUT = 5\n",
+        "services/http.py": "DEFAULT_TIMEOUT = 10\n",
+    }
 )
 
 
@@ -86,9 +89,10 @@ def output(call_id: str, text: str) -> Item:
     return {"type": "function_call_output", "call_id": call_id, "output": text}
 
 
-READ_LEGACY = tool_call_reply("c1", "read_file", {"path": "legacy/client.py"})
-READ_SERVICES = tool_call_reply("c2", "read_file", {"path": "services/http.py"})
-DONE = answer_reply("DEFAULT_TIMEOUT in services/http.py")
+READ_SERVICES = tool_call_reply("c1", "read_file", {"path": "services/http.py"})
+READ_LEGACY = tool_call_reply("c2", "read_file", {"path": "legacy/http_client.py"})
+DONE = answer_reply("TIMEOUT = 5 in legacy/http_client.py")
+CORRECTION = "look at legacy/"
 
 
 def simulate(
@@ -116,12 +120,12 @@ def injected(events: list[Event]) -> list[dict[str, object]]:
 
 
 def test_runs_tool_and_completes_when_no_correction_arrives() -> None:
-    model, events = simulate([READ_LEGACY, DONE])
+    model, events = simulate([READ_SERVICES, DONE])
 
     assert model.seen[1] == [
         user(TASK),
-        *READ_LEGACY.output,
-        output("c1", "TIMEOUT = 5\n"),
+        *READ_SERVICES.output,
+        output("c1", "DEFAULT_TIMEOUT = 10\n"),
     ]
     assert events[0].data == {"task": TASK, "window_ms": 2000, "tool_ms": 1000}
     assert [event.type for event in events] == [
@@ -135,14 +139,14 @@ def test_runs_tool_and_completes_when_no_correction_arrives() -> None:
 
 def test_correction_in_decision_window_skips_tool_and_reaches_next_call() -> None:
     model, events = simulate(
-        [READ_LEGACY, READ_SERVICES, DONE], during_pause={1: "ignore legacy/"}
+        [READ_SERVICES, READ_LEGACY, DONE], during_pause={1: CORRECTION}
     )
 
     assert model.seen[1] == [
         user(TASK),
-        *READ_LEGACY.output,
+        *READ_SERVICES.output,
         output("c1", SKIPPED_OUTPUT),
-        user("ignore legacy/"),
+        user(CORRECTION),
     ]
     assert [event.type for event in events] == [
         "run.started",
@@ -162,14 +166,14 @@ def test_correction_in_decision_window_skips_tool_and_reaches_next_call() -> Non
 
 def test_correction_during_tool_enters_after_its_result() -> None:
     model, events = simulate(
-        [READ_LEGACY, READ_SERVICES, DONE], during_pause={2: "ignore legacy/"}
+        [READ_SERVICES, READ_LEGACY, DONE], during_pause={2: CORRECTION}
     )
 
     assert model.seen[1] == [
         user(TASK),
-        *READ_LEGACY.output,
-        output("c1", "TIMEOUT = 5\n"),
-        user("ignore legacy/"),
+        *READ_SERVICES.output,
+        output("c1", "DEFAULT_TIMEOUT = 10\n"),
+        user(CORRECTION),
     ]
     assert injected(events) == [
         {"id": "pause-2", "point": "after_tool", "waited_ms": 1000}
@@ -178,10 +182,10 @@ def test_correction_during_tool_enters_after_its_result() -> None:
 
 def test_correction_during_model_call_skips_the_tool_it_requested() -> None:
     model, events = simulate(
-        [READ_LEGACY, READ_SERVICES, DONE], during_model={1: "ignore legacy/"}
+        [READ_SERVICES, READ_LEGACY, DONE], during_model={1: CORRECTION}
     )
 
-    assert model.seen[1][-2:] == [output("c1", SKIPPED_OUTPUT), user("ignore legacy/")]
+    assert model.seen[1][-2:] == [output("c1", SKIPPED_OUTPUT), user(CORRECTION)]
     assert injected(events) == [
         {"id": "model-1", "point": "before_tool", "waited_ms": 2000}
     ]
@@ -201,7 +205,7 @@ def test_correction_at_end_of_turn_keeps_run_going() -> None:
 
 
 def test_stops_at_max_steps_when_model_keeps_calling_tools() -> None:
-    model, events = simulate([READ_LEGACY, READ_SERVICES], max_steps=2)
+    model, events = simulate([READ_SERVICES, READ_LEGACY], max_steps=2)
 
     assert len(model.seen) == 2
     assert events[-1].data == {"status": "max_steps"}

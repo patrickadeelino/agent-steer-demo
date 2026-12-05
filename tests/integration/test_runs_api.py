@@ -10,17 +10,19 @@ from agent_steer_demo.app import create_app
 from agent_steer_demo.loop import Item, LoopSettings, ModelReply, ToolCall
 from agent_steer_demo.tools import FileTools
 
-TOOLS = FileTools({"legacy/client.py": "TIMEOUT = 5\n", "services/http.py": "X = 10\n"})
-READ_LEGACY = ModelReply(
+TOOLS = FileTools(
+    {"legacy/http_client.py": "TIMEOUT = 5\n", "services/http.py": "X = 10\n"}
+)
+READ_SERVICES = ModelReply(
     [
         {
             "type": "function_call",
             "call_id": "c1",
             "name": "read_file",
-            "arguments": '{"path": "legacy/client.py"}',
+            "arguments": '{"path": "services/http.py"}',
         }
     ],
-    ToolCall("c1", "read_file", '{"path": "legacy/client.py"}'),
+    ToolCall("c1", "read_file", '{"path": "services/http.py"}'),
 )
 DONE = ModelReply(
     [{"type": "message", "role": "assistant", "content": "done"}], None, "done"
@@ -84,12 +86,12 @@ def gate() -> Iterator[Gate]:
 
 
 def test_correction_posted_during_window_is_injected_before_tool(gate: Gate) -> None:
-    with make_client(ScriptedModel([READ_LEGACY, DONE]), gate) as client:
+    with make_client(ScriptedModel([READ_SERVICES, DONE]), gate) as client:
         run_id = client.post("/runs", json={"task": "find the timeout"}).json()[
             "run_id"
         ]
         posted = client.post(
-            f"/runs/{run_id}/messages", json={"id": "m1", "text": "ignore legacy/"}
+            f"/runs/{run_id}/messages", json={"id": "m1", "text": "look at legacy/"}
         )
         gate.opened.set()
         events = read_events(client, run_id)
@@ -109,12 +111,12 @@ def test_correction_posted_during_window_is_injected_before_tool(gate: Gate) -> 
 
 
 def test_message_after_completion_is_409_unless_id_was_accepted(gate: Gate) -> None:
-    with make_client(ScriptedModel([READ_LEGACY, DONE]), gate) as client:
+    with make_client(ScriptedModel([READ_SERVICES, DONE]), gate) as client:
         run_id = client.post("/runs", json={"task": "find the timeout"}).json()[
             "run_id"
         ]
         client.post(
-            f"/runs/{run_id}/messages", json={"id": "m1", "text": "ignore legacy/"}
+            f"/runs/{run_id}/messages", json={"id": "m1", "text": "look at legacy/"}
         )
         gate.opened.set()
         read_events(client, run_id)
@@ -128,7 +130,7 @@ def test_message_after_completion_is_409_unless_id_was_accepted(gate: Gate) -> N
 
 def test_last_event_id_header_resumes_after_that_event(gate: Gate) -> None:
     gate.opened.set()
-    with make_client(ScriptedModel([READ_LEGACY, DONE]), gate) as client:
+    with make_client(ScriptedModel([READ_SERVICES, DONE]), gate) as client:
         run_id = client.post("/runs", json={"task": "find the timeout"}).json()[
             "run_id"
         ]
@@ -177,7 +179,7 @@ def test_unknown_run_is_404(gate: Gate, method: str, path: str) -> None:
 )
 def test_empty_fields_are_422(gate: Gate, path: str, body: dict[str, str]) -> None:
     gate.opened.set()
-    with make_client(ScriptedModel([READ_LEGACY, DONE]), gate) as client:
+    with make_client(ScriptedModel([READ_SERVICES, DONE]), gate) as client:
         run_id = client.post("/runs", json={"task": "find the timeout"}).json()[
             "run_id"
         ]
@@ -222,7 +224,7 @@ def test_stream_starts_with_retry_field(gate: Gate) -> None:
 
 
 def test_drop_streams_is_204_and_the_run_still_completes(gate: Gate) -> None:
-    with make_client(ScriptedModel([READ_LEGACY, DONE]), gate) as client:
+    with make_client(ScriptedModel([READ_SERVICES, DONE]), gate) as client:
         run_id = client.post("/runs", json={"task": "find the timeout"}).json()[
             "run_id"
         ]

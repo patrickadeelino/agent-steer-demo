@@ -34,28 +34,28 @@ def test_emit_numbers_events_from_one() -> None:
 def test_accept_queues_correction_and_emits_accepted_when_running() -> None:
     async def scenario() -> tuple[bool, list[Correction], list[Event]]:
         run = Run("r1", clock=lambda: 5.0)
-        accepted = await run.accept("m1", "olhe só services/")
+        accepted = await run.accept("m1", "look at legacy/")
         events = await asyncio.wait_for(take(run, 0, 1), timeout=1)
         return accepted, await run.drain(), events
 
     assert asyncio.run(scenario()) == (
         True,
-        [Correction("m1", "olhe só services/", 5.0)],
-        [Event(1, "user.message.accepted", {"id": "m1", "text": "olhe só services/"})],
+        [Correction("m1", "look at legacy/", 5.0)],
+        [Event(1, "user.message.accepted", {"id": "m1", "text": "look at legacy/"})],
     )
 
 
 def test_accept_keeps_first_text_when_id_repeats_while_running() -> None:
     async def scenario() -> tuple[bool, bool, list[Correction]]:
         run = Run("r1", clock=lambda: 5.0)
-        first = await run.accept("m1", "olhe só services/")
+        first = await run.accept("m1", "look at legacy/")
         second = await run.accept("m1", "texto diferente")
         return first, second, await run.drain()
 
     assert asyncio.run(scenario()) == (
         True,
         True,
-        [Correction("m1", "olhe só services/", 5.0)],
+        [Correction("m1", "look at legacy/", 5.0)],
     )
 
 
@@ -71,10 +71,10 @@ def test_accept_returns_false_when_run_completed_and_id_is_new() -> None:
 def test_accept_returns_true_without_event_when_id_retried_after_completion() -> None:
     async def scenario() -> tuple[bool, list[Event]]:
         run = Run("r1")
-        await run.accept("m1", "olhe só services/")
+        await run.accept("m1", "look at legacy/")
         await run.drain()
         await run.finish()
-        retried = await run.accept("m1", "olhe só services/")
+        retried = await run.accept("m1", "look at legacy/")
         return retried, await read_all(run, 0)
 
     retried, events = asyncio.run(scenario())
@@ -123,7 +123,7 @@ def test_finish_completes_run_when_inbox_is_empty() -> None:
 def test_stop_at_max_steps_reports_unread_corrections() -> None:
     async def scenario() -> list[Event]:
         run = Run("r1")
-        await run.accept("m1", "não deu tempo")
+        await run.accept("m1", "too late")
         await run.stop_at_max_steps()
         return await read_all(run, 1)
 
@@ -162,7 +162,7 @@ def test_events_after_wakes_reader_when_new_event_arrives() -> None:
 def test_fail_closes_run_with_error_and_unread_corrections() -> None:
     async def scenario() -> list[Event]:
         run = Run("r1")
-        await run.accept("m1", "não deu tempo")
+        await run.accept("m1", "too late")
         await run.fail("RuntimeError: boom")
         return await read_all(run, 1)
 

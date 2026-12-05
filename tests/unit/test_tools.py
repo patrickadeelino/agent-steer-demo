@@ -7,7 +7,7 @@ from agent_steer_demo.tools import DEMO_REPO_DIR, FileTools
 TOOLS = FileTools(
     {
         "README.md": "# app\n",
-        "legacy/client.py": "TIMEOUT = 5\n",
+        "legacy/http_client.py": "TIMEOUT = 5\n",
         "legacy/jobs.py": "jobs\n",
         "services/http.py": "DEFAULT_TIMEOUT = 10\n",
     }
@@ -21,7 +21,7 @@ def test_list_files_lists_root_when_dir_is_a_root_variant(directory: str) -> Non
 
 @pytest.mark.parametrize("directory", ["legacy", "legacy/", "./legacy", "/legacy"])
 def test_list_files_accepts_slash_variants_of_dir(directory: str) -> None:
-    assert TOOLS.list_files(directory) == "client.py\njobs.py"
+    assert TOOLS.list_files(directory) == "http_client.py\njobs.py"
 
 
 @pytest.mark.parametrize("directory", ["leg", "README.md", "missing", "../legacy"])
@@ -46,8 +46,8 @@ def test_read_file_returns_error_when_path_is_not_a_file(path: str) -> None:
 @pytest.mark.parametrize(
     ("name", "arguments", "expected"),
     [
-        ("list_files", '{"dir": "legacy"}', "client.py\njobs.py"),
-        ("read_file", '{"path": "legacy/client.py"}', "TIMEOUT = 5\n"),
+        ("list_files", '{"dir": "legacy"}', "http_client.py\njobs.py"),
+        ("read_file", '{"path": "legacy/http_client.py"}', "TIMEOUT = 5\n"),
         ("delete_file", "{}", "error: unknown tool: delete_file"),
         ("read_file", "{not json", "error: arguments are not valid JSON"),
         ("read_file", '["legacy"]', "error: arguments must be a JSON object"),
@@ -63,12 +63,14 @@ def test_execute_tool_dispatches_by_name_and_reports_bad_arguments(
 
 def test_from_directory_keys_files_by_relative_posix_path(tmp_path: Path) -> None:
     (tmp_path / "legacy").mkdir()
-    (tmp_path / "legacy" / "client.py").write_text("TIMEOUT = 5\n", encoding="utf-8")
+    (tmp_path / "legacy" / "http_client.py").write_text(
+        "TIMEOUT = 5\n", encoding="utf-8"
+    )
     (tmp_path / "README.md").write_text("# app\n", encoding="utf-8")
 
     assert FileTools.from_directory(tmp_path).files == {
         "README.md": "# app\n",
-        "legacy/client.py": "TIMEOUT = 5\n",
+        "legacy/http_client.py": "TIMEOUT = 5\n",
     }
 
 

@@ -3,12 +3,13 @@
 Demo of the SSE + POST pattern for talking to a running agent: a hand-written
 loop over the OpenAI Responses API, where corrections sent by
 `POST /runs/{id}/messages` enter the turn in progress (steer) and events go down
-over SSE. Design: [docs/desenho-do-demo.md](docs/desenho-do-demo.md).
+over SSE.
 
 ## Always
 
 - Show each change in the conversation first; edit files only after the user confirms.
 - Never commit or push unless asked.
+- Docs, code, comments and tests are in English.
 - Before calling a change done, run:
   - `uv run ruff format --check .`
   - `uv run ruff check .`

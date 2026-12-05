@@ -3,7 +3,7 @@
 ## Where tests go
 
 - Unit tests mirror `src/agent_steer_demo/` path by path:
-  `src/agent_steer_demo/runs/inbox.py` → `tests/unit/runs/test_inbox.py`.
+  `src/agent_steer_demo/runs.py` → `tests/unit/test_runs.py`.
   Keep every folder level; do not flatten.
 - One test file per module, created in the same change as the module.
   No test file without a module.

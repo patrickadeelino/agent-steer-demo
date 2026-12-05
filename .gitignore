@@ -13,3 +13,7 @@ wheels/
 .env
 .env.*
 !.env.example
+
+# Local Claude Code files (machine paths)
+.claude/settings.local.json
+.claude/launch.json
