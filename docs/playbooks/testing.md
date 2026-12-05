@@ -13,7 +13,7 @@
 
 ## What a test may touch
 
-- Never the network or OpenAI. The loop reaches the model only through one
+- Never the network or a model provider. The loop reaches the model only through one
   interface it receives; tests pass a scripted fake that records every `input`
   list it was given.
 - Never wait for real time. The decision window and any tool delay are

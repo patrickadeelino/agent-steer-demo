@@ -1,9 +1,9 @@
 # agent-steer-demo
 
 Demo of the SSE + POST pattern for talking to a running agent: a hand-written
-loop over the OpenAI Responses API, where corrections sent by
-`POST /runs/{id}/messages` enter the turn in progress (steer) and events go down
-over SSE.
+loop in the OpenAI Responses API format, sent through LiteLLM (verified with
+OpenAI and Z.ai), where corrections sent by `POST /runs/{id}/messages` enter the
+turn in progress (steer) and events go down over SSE.
 
 ## Always
 

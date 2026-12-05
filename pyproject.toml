@@ -9,7 +9,7 @@ authors = [
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.165.1",
-    "openai>=3.63.0",
+    "litellm==1.112.2",
     "uvicorn>=0.55.0",
 ]
 

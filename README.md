@@ -11,20 +11,30 @@ Work in progress.
 
 ## Setup
 
-Requires [uv](https://docs.astral.sh/uv/) and an OpenAI API key.
+Requires [uv](https://docs.astral.sh/uv/) and an API key for one model provider.
 
-    cp .env.example .env   # fill in OPENAI_API_KEY
+    cp .env.example .env   # set MODEL and that provider's key
     uv sync
 
-The demo calls the OpenAI API, which costs money. Set a budget limit on your
-OpenAI project before running it. The agent only sees fake data. Responses are
-stored by OpenAI for 30 days (`store` left at its default).
+The loop talks to the model through [LiteLLM](https://docs.litellm.ai/), in the
+OpenAI Responses API format. `MODEL` names the provider and the model:
+
+| Provider | `MODEL` | Key |
+|---|---|---|
+| OpenAI (default) | `openai/gpt-5-mini` | `OPENAI_API_KEY` |
+| Z.ai | `zai/glm-5.1` | `ZAI_API_KEY` |
+
+These two were checked with real runs on 2026-12-05: the correction changes the
+route both before and after the tool. Other LiteLLM providers may work, but have
+not been checked.
+
+Every run calls the provider's API, which costs money. Set a budget limit before
+running it. The agent only sees fake data. OpenAI stores responses for 30 days
+(`store` left at its default).
 
 ## Run
 
-With the real model (reads `OPENAI_API_KEY` and `OPENAI_MODEL` from `.env`):
-
-    uv run --env-file .env uvicorn --factory agent_steer_demo.server:openai_app
+    uv run --env-file .env uvicorn --factory agent_steer_demo.server:make_app
 
 Then open http://127.0.0.1:8000.
 
