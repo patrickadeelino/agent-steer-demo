@@ -2,7 +2,8 @@
 
 ## Where tests go
 
-- Unit tests mirror `src/agent_steer_demo/` path by path:
+- Python tests live in `apps/api/tests/`. Unit tests mirror
+  `src/agent_steer_demo/` path by path:
   `src/agent_steer_demo/runs.py` → `tests/unit/test_runs.py`.
   Keep every folder level; do not flatten.
 - One test file per module, created in the same change as the module.
@@ -10,6 +11,9 @@
 - No `__init__.py` under `tests/` (pytest runs with `--import-mode=importlib`).
 - Integration tests (`tests/integration/`) go by flow, not by module, e.g.
   `POST /runs` → SSE → `POST /runs/{id}/messages` → `run.completed`.
+- Page tests live next to the module they test (`apps/web/src/runView.js` →
+  `runView.test.js`) and run with `node --test`, without a browser. Test the
+  plain modules; components only draw their state.
 
 ## What a test may touch
 

@@ -202,15 +202,6 @@ def test_failing_model_closes_run_with_error(gate: Gate) -> None:
     )
 
 
-def test_root_serves_the_page(gate: Gate) -> None:
-    with make_client(ScriptedModel([]), gate) as client:
-        response = client.get("/")
-
-    assert response.status_code == 200
-    assert response.headers["content-type"].startswith("text/html")
-    assert "new EventSource(" in response.text
-
-
 def test_stream_starts_with_retry_field(gate: Gate) -> None:
     gate.opened.set()
     with make_client(ScriptedModel([DONE]), gate) as client:

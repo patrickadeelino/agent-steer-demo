@@ -1,0 +1,22 @@
+services:
+  web:
+    # Rebuild on every start, so `docker compose up` never runs a stale image.
+    pull_policy: build
+    build: ./apps/web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${AGENT_STEER_PORT:-8090}:80"
+
+  api:
+    pull_policy: build
+    build: ./apps/api
+    # MODEL and the provider's key. Only the API container sees them.
+    env_file: .env
+    # Importing LiteLLM takes a few seconds; until then nginx would answer 502.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

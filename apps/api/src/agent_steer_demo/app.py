@@ -1,7 +1,9 @@
-"""HTTP routes: POST /runs, GET /runs/{id}/events (SSE), POST /runs/{id}/messages."""
+"""HTTP routes: POST /runs, GET /runs/{id}/events (SSE), POST /runs/{id}/messages.
+
+The page lives in apps/web; in Docker, nginx serves it and forwards these routes.
+"""
 
 from collections.abc import AsyncIterator
-from pathlib import Path
 from typing import Annotated
 
 from fastapi import (
@@ -13,7 +15,6 @@ from fastapi import (
     Request,
     Response,
 )
-from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 
@@ -48,15 +49,9 @@ def find_run(run_id: str, runs: Annotated[RunRegistry, Depends(registry)]) -> Ru
     return run
 
 
-INDEX_HTML = Path(__file__).with_name("index.html")
 RECONNECT_MS = 1000  # sent as the SSE `retry` field: wait before reconnecting
 
 router = APIRouter()
-
-
-@router.get("/", include_in_schema=False)
-async def index() -> FileResponse:
-    return FileResponse(INDEX_HTML)
 
 
 @router.post("/runs", status_code=201)

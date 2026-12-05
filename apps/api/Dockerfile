@@ -1,0 +1,25 @@
+FROM ghcr.io/astral-sh/uv:0.11.3 AS uv
+
+FROM python:3.14-slim
+
+COPY --from=uv /uv /usr/local/bin/uv
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PATH="/opt/venv/bin:$PATH"
+
+WORKDIR /app
+
+# Dependencies first, so a code change does not reinstall them.
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project --no-cache
+
+COPY src/ ./src/
+COPY demo_repo/ ./demo_repo/
+RUN uv sync --locked --no-dev --no-cache
+
+USER 10001:10001
+EXPOSE 8000
+CMD ["uvicorn", "--factory", "agent_steer_demo.server:make_app", "--host", "0.0.0.0", "--port", "8000"]
