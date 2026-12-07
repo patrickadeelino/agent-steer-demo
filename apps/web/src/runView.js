@@ -10,6 +10,7 @@ export function emptyView() {
     rows: [], // the timeline, one row per event that shows up there
     commands: [], // newest first: one card per correction id, plus one per resend
     wire: [], // the raw text/event-stream, one block per event
+    queued: [], // corrections the server accepted that have not entered the loop yet
     waiting: false,
     durations: { window_ms: 2000, tool_ms: 1000 }, // replaced by run.started
     task: null,
@@ -60,7 +61,7 @@ const ON_EVENT = {
   "run.started"(view, { id, data }) {
     view.durations = { window_ms: data.window_ms, tool_ms: data.tool_ms };
     view.task = data.task;
-    view.rows.push(row(id, "run", "Run started", data.task));
+    view.rows.push(row(id, "task", data.task, "POST /runs"));
   },
   "tool.called"(view, { id, data }) {
     view.rows.push({
@@ -90,19 +91,22 @@ const ON_EVENT = {
     const command = commandFor(view, data.id, data.text);
     if (command.code === null) setStatus(command, 202);
     command.state = "accepted · waiting in the inbox";
+    if (!view.queued.some((item) => item.id === data.id)) view.queued.push({ id: data.id, text: data.text });
   },
   "user.message.injected"(view, { id, data }) {
+    view.queued = view.queued.filter((item) => item.id !== data.id);
     const command = view.commands.find((item) => item.id === data.id && !item.resent);
-    const meta = `id ${data.id.slice(0, 8)} · waited ${data.waited_ms} ms in the inbox`;
-    view.rows.push({ ...row(id, "user", `“${command?.text ?? data.id}”`, meta), point: data.point });
+    const meta = `waited ${data.waited_ms} ms in the inbox · id ${data.id.slice(0, 8)}`;
+    view.rows.push({ ...row(id, "user", command?.text ?? data.id, meta), point: data.point });
     if (command) command.state = `entered the loop at ${data.point} after ${data.waited_ms} ms`;
   },
   "model.message"(view, { id, data }) {
     view.rows.push(row(id, "model", data.text, "final answer of this turn"));
   },
   "run.completed"(view, { id, data }) {
+    view.queued = []; // what never entered the loop comes back as `unread`
     const detail = data.error ? `error: ${data.error}` : "the client closes the EventSource";
-    view.rows.push({ ...row(id, "run", `Run ${data.status}`, detail), done: true });
+    view.rows.push(row(id, "end", `Run ${data.status}`, detail));
     view.status = data.status;
   },
 };

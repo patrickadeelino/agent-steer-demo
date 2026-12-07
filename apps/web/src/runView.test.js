@@ -20,7 +20,7 @@ test("a skipped tool keeps its row, struck through, with the window marked skipp
     { id: 5, type: "user.message.injected", data: { id: "m1", point: "before_tool", waited_ms: 2001 } },
   );
 
-  assert.deepEqual(view.rows.map((row) => [row.id, row.kind]), [[1, "run"], [2, "tool"], [5, "user"]]);
+  assert.deepEqual(view.rows.map((row) => [row.id, row.kind]), [[1, "task"], [2, "tool"], [5, "user"]]);
   const tool = view.rows[1];
   assert.equal(tool.skipped, true);
   assert.deepEqual(tool.bars, [{ label: "decision window", kind: "window", ms: 2000, state: "skipped" }]);
@@ -28,8 +28,8 @@ test("a skipped tool keeps its row, struck through, with the window marked skipp
   assert.deepEqual(view.rows[2], {
     id: 5,
     kind: "user",
-    title: "“look at legacy/”",
-    meta: "id m1 · waited 2001 ms in the inbox",
+    title: "look at legacy/",
+    meta: "waited 2001 ms in the inbox · id m1",
     point: "before_tool",
   });
   assert.equal(view.commands[0].state, "entered the loop at before_tool after 2001 ms");
@@ -53,7 +53,17 @@ test("waiting shows after a tool and hides on the next call or the end", () => {
   const ended = viewAfter(STARTED, { id: 2, type: "run.completed", data: { status: "completed" } });
   assert.equal(ended.waiting, false);
   assert.equal(ended.status, "completed");
-  assert.deepEqual(ended.rows[1], { id: 2, kind: "run", title: "Run completed", meta: "the client closes the EventSource", done: true });
+  assert.deepEqual(ended.rows[1], { id: 2, kind: "end", title: "Run completed", meta: "the client closes the EventSource" });
+});
+
+test("a correction is queued from accepted until it enters the loop or the run ends", () => {
+  const accepted = { id: 2, type: "user.message.accepted", data: { id: "m1", text: "look at legacy/" } };
+  const injected = { id: 3, type: "user.message.injected", data: { id: "m1", point: "after_tool", waited_ms: 500 } };
+  const ended = { id: 3, type: "run.completed", data: { status: "max_steps", unread: ["m1"] } };
+
+  assert.deepEqual(viewAfter(STARTED, accepted).queued, [{ id: "m1", text: "look at legacy/" }]);
+  assert.deepEqual(viewAfter(STARTED, accepted, injected).queued, []);
+  assert.deepEqual(viewAfter(STARTED, accepted, ended).queued, []);
 });
 
 test("a failed run shows its error", () => {
