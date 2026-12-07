@@ -7,8 +7,6 @@ corrections go up over POST and enter the turn in progress. No WebSocket.
 events come down over SSE, and the correction enters the agent loop before the
 tool runs, so the tool is skipped.](docs/where-a-correction-enters.gif)
 
-Work in progress.
-
 ## Run
 
 Requires Docker and an API key for one model provider.
@@ -62,3 +60,7 @@ Requires [uv](https://docs.astral.sh/uv/) and Node.js 22 or later.
     cd apps/web
     npm test
     npm run build
+
+## License
+
+MIT
