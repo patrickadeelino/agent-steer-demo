@@ -45,7 +45,9 @@ running it. The agent only sees fake data. OpenAI stores responses for 30 days
 
 The page opens with a task filled in: find where the HTTP timeout is configured
 in a small fake repository. Press **Start**. While the agent's first tool call
-waits, type a correction such as `Look in legacy/ first` and press **Steer**.
+waits, type a correction such as
+`the timeout that bites us is in the nightly jobs: look at legacy/` and press
+**Steer**.
 
 The correction is queued, enters the loop before the tool runs, and the agent
 skips that call and goes to `legacy/`. The side panel shows every POST the page
@@ -55,6 +57,10 @@ sent and every SSE event it received. Two buttons there exercise the protocol:
   202 and does not queue it twice.
 - **Drop the connection** closes the SSE stream. The browser reconnects with
   `Last-Event-ID` and gets only the events it missed.
+
+![The chat page after a real run: the root list_files call is skipped, the
+correction enters at before_tool after 1337 ms in the inbox, and the agent
+reads legacy/. The side panel shows the POST sent and the SSE stream.](docs/try-it.png)
 
 ## How it works
 
