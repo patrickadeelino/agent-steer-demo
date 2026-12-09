@@ -5,8 +5,7 @@
 A demo of how to talk to an agent while it works: events stream down over SSE,
 corrections go up over POST and enter the turn in progress. No WebSocket.
 
-Companion repository for the article [Como corrigir um agente que está
-trabalhando?](ARTICLE_URL) (in Portuguese).
+Companion repository for the article [How do you correct an agent while it's working?](https://www.patrickadelino.com.br/en/articles/comando-ou-fluxo/introduction/)).
 
 ![Animated diagram of the demo: the task and a correction go up over POST, the
 events come down over SSE, and the correction enters the agent loop before the
